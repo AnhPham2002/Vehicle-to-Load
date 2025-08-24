@@ -1,0 +1,492 @@
+#include "V2L_Shared.h"
+
+#pragma DATA_SECTION(check,"CLADataLS0");
+volatile float check;
+
+/*-------------------------------*/
+#pragma DATA_SECTION(pwm,"CLADataLS0");
+volatile V2L_PWM pwm;
+
+#pragma DATA_SECTION(SineValue,"CLADataLS0");
+volatile float SineValue;
+
+#pragma DATA_SECTION(adcValue,"CLADataLS0");
+volatile ADC_VALUE adcValue;
+
+#pragma DATA_SECTION(adcOffset,"CLADataLS0");
+volatile ADC_VALUE adcOffset;
+
+#pragma DATA_SECTION(adcGain,"CLADataLS0");
+volatile ADC_VALUE adcGain;
+
+#pragma DATA_SECTION(adcValue,"CLADataLS0");
+volatile short processor_loop;
+
+#pragma DATA_SECTION(RAMP_DC,"CLADataLS0");
+volatile RAMP RAMP_DC;
+
+#pragma DATA_SECTION(RAMP_AC,"CLADataLS0");
+volatile RAMP RAMP_AC;
+
+// LowPass Filter
+#pragma DATA_SECTION(LPF_ILB1,"CLADataLS0");
+volatile LPF LPF_ILB1;
+
+#pragma DATA_SECTION(LPF_ILB2,"CLADataLS0");
+volatile LPF LPF_ILB2;
+
+#pragma DATA_SECTION(LPF_IDC,"CLADataLS0");
+volatile LPF LPF_IDC;
+
+#pragma DATA_SECTION(LPF_VDC,"CLADataLS0");
+volatile LPF LPF_VDC;
+
+#pragma DATA_SECTION(LPF_ILX,"CLADataLS0");
+volatile LPF LPF_ILX;
+
+#pragma DATA_SECTION(LPF_VC1,"CLADataLS0");
+volatile LPF LPF_VC1;
+
+#pragma DATA_SECTION(LPF_VC2,"CLADataLS0");
+volatile LPF LPF_VC2;
+
+#pragma DATA_SECTION(LPF_ILA,"CLADataLS0");
+volatile LPF LPF_ILA;
+
+#pragma DATA_SECTION(LPF_VAN,"CLADataLS0");
+volatile LPF LPF_VAN;
+
+#pragma DATA_SECTION(LPF_ILB,"CLADataLS0");
+volatile LPF LPF_ILB;
+
+#pragma DATA_SECTION(LPF_VBN,"CLADataLS0");
+volatile LPF LPF_VBN;
+
+// PI Controller
+#pragma DATA_SECTION(PI_ILB1,"CLADataLS0");
+volatile PI_CTRLR PI_ILB1;
+
+#pragma DATA_SECTION(PI_ILB2,"CLADataLS0");
+volatile PI_CTRLR PI_ILB2;
+
+#pragma DATA_SECTION(PI_IDC,"CLADataLS0");
+volatile PI_CTRLR PI_IDC;
+
+#pragma DATA_SECTION(PI_VDC,"CLADataLS0");
+volatile PI_CTRLR PI_VDC;
+
+#pragma DATA_SECTION(PI_ILX,"CLADataLS0");
+volatile PI_CTRLR PI_ILX;
+
+#pragma DATA_SECTION(PI_VCX,"CLADataLS0");
+volatile PI_CTRLR PI_VCX;
+
+// PR Controller
+#pragma DATA_SECTION(PR_ILA,"CLADataLS0");
+volatile PR_CTRLR PR_ILA;
+
+#pragma DATA_SECTION(PR_VAN,"CLADataLS0");
+volatile PR_CTRLR PR_VAN;
+
+#pragma DATA_SECTION(PR_ILB,"CLADataLS0");
+volatile PR_CTRLR PR_ILB;
+
+#pragma DATA_SECTION(PR_VBN,"CLADataLS0");
+volatile PR_CTRLR PR_VBN;
+
+// Disturbance Observer
+#pragma DATA_SECTION(DOB_A,"CLADataLS0");
+volatile V2L_DOB DOB_A;
+
+#pragma DATA_SECTION(DOB_B,"CLADataLS0");
+volatile V2L_DOB DOB_B;
+
+__interrupt void Cla1Task1 (void)
+{
+    if ((CpuToCLA.STARTS.START_DCDC == 0) || (RAMP_DC.SetPoint == 0))
+    {
+        PI_RESET_MACRO(PI_ILB1);
+        PI_RESET_MACRO(PI_ILB2);
+        PI_RESET_MACRO(PI_IDC);
+        PI_RESET_MACRO(PI_VDC);
+        RAMP_DC.SetPoint = 0;
+    }
+
+    if ((CpuToCLA.STARTS.START_DCAC == 0) || (RAMP_AC.SetPoint == 0))
+    {
+        PI_RESET_MACRO(PI_ILX);
+        PI_RESET_MACRO(PI_VCX);
+        PR_RESET_MACRO(PR_ILA);
+        PR_RESET_MACRO(PR_VAN);
+        PR_RESET_MACRO(PR_ILB);
+        PR_RESET_MACRO(PR_VBN);
+        DOB_RESET_MACRO(DOB_A);
+        DOB_RESET_MACRO(DOB_B);
+        RAMP_AC.SetPoint = 0;
+    }
+
+    if ((CpuToCLA.STARTS.START_DCDC != 0) && (CpuToCLA.CLA_Enable != 0))
+    {
+        RAMP_DC.Target = CpuToCLA.VDC_Ref;
+        RAMP_CALC_MACRO(RAMP_DC);
+    }
+    else
+    {
+        RAMP_DC.Target = 0;
+        RAMP_CALC_MACRO(RAMP_DC);
+    }
+
+    if ((CpuToCLA.STARTS.START_DCAC != 0) && (CpuToCLA.CLA_Enable != 0))
+    {
+        RAMP_AC.Target = CpuToCLA.VAC_Ref;
+        RAMP_CALC_MACRO(RAMP_AC);
+    }
+    else
+    {
+        RAMP_AC.Target = 0;
+        RAMP_CALC_MACRO(RAMP_AC);
+    }
+
+    LPF_ILB1.In = ILB1_ADC;
+    LPF_CALC_MACRO(LPF_ILB1);
+    LPF_ILB2.In = ILB2_ADC;
+    LPF_CALC_MACRO(LPF_ILB2);
+    LPF_IDC.In = IDC_ADC;
+    LPF_CALC_MACRO(LPF_IDC);
+    LPF_VDC.In = VDC_ADC;
+    LPF_CALC_MACRO(LPF_VDC);
+    LPF_ILX.In = ILX_ADC;
+    LPF_CALC_MACRO(LPF_ILX);
+    LPF_VC1.In = VC1_ADC;
+    LPF_CALC_MACRO(LPF_VC1);
+    LPF_VC2.In = VC2_ADC;
+    LPF_CALC_MACRO(LPF_VC2);
+    LPF_ILA.In = ILA_ADC;
+    LPF_CALC_MACRO(LPF_ILA);
+    LPF_VAN.In = VAN_ADC;
+    LPF_CALC_MACRO(LPF_VAN);
+    LPF_ILB.In = ILB_ADC;
+    LPF_CALC_MACRO(LPF_ILB);
+    LPF_VBN.In = VBN_ADC;
+    LPF_CALC_MACRO(LPF_VBN);
+
+    adcValue.iLb1 = (LPF_ILB1.Out - adcOffset.iLb1) * adcGain.iLb1;
+    adcValue.iLb2 = (LPF_ILB2.Out - adcOffset.iLb2) * adcGain.iLb2;
+    adcValue.iDC = (LPF_IDC.Out - adcOffset.iDC) * adcGain.iDC;
+    adcValue.vDC = (LPF_VDC.Out - adcOffset.vDC) * adcGain.vDC;
+    adcValue.iLx = (LPF_ILX.Out - adcOffset.iLx) * adcGain.iLx;
+    adcValue.vC1 = (LPF_VC1.Out - adcOffset.vC1) * adcGain.vC1;
+    adcValue.vC2 = (LPF_VC2.Out - adcOffset.vC2) * adcGain.vC2;
+    adcValue.iLA = (LPF_ILA.Out - adcOffset.iLA) * adcGain.iLA;
+    adcValue.vAN = (LPF_VAN.Out - adcOffset.vAN) * adcGain.vAN;
+    adcValue.iLB = (LPF_ILB.Out - adcOffset.iLB) * adcGain.iLB;
+    adcValue.vBN = (LPF_VBN.Out - adcOffset.vBN) * adcGain.vBN;
+
+//    adcValue.iLb1 = (ILB1_ADC - adcOffset.iLb1) * adcGain.iLb1;
+//    adcValue.iLb2 = (ILB2_ADC - adcOffset.iLb2) * adcGain.iLb2;
+//    adcValue.iDC = (IDC_ADC - adcOffset.iDC) * adcGain.iDC;
+//    adcValue.vDC = (VDC_ADC - adcOffset.vDC) * adcGain.vDC;
+//    adcValue.iLx = (ILX_ADC - adcOffset.iLx) * adcGain.iLx;
+//    adcValue.vC1 = (VC1_ADC - adcOffset.vC1) * adcGain.vC1;
+//    adcValue.vC2 = (VC2_ADC - adcOffset.vC2) * adcGain.vC2;
+//    adcValue.iLA = (ILA_ADC - adcOffset.iLA) * adcGain.iLA;
+//    adcValue.vAN = (VAN_ADC - adcOffset.vAN) * adcGain.vAN;
+//    adcValue.iLB = (ILB_ADC - adcOffset.iLB) * adcGain.iLB;
+//    adcValue.vBN = (VBN_ADC - adcOffset.vBN) * adcGain.vBN;
+
+    // CLA to CPU
+    /* ADC Value */
+    ClaToCPU.ADC_CPU.iLb1 = adcValue.iLb1;
+    ClaToCPU.ADC_CPU.iLb2 = adcValue.iLb2;
+    ClaToCPU.ADC_CPU.iDC = adcValue.iDC;
+    ClaToCPU.ADC_CPU.vDC = adcValue.vDC;
+    ClaToCPU.ADC_CPU.iLx = adcValue.iLx;
+    ClaToCPU.ADC_CPU.vC1 = adcValue.vC1;
+    ClaToCPU.ADC_CPU.vC2 = adcValue.vC2;
+    ClaToCPU.ADC_CPU.iLA = adcValue.iLA;
+    ClaToCPU.ADC_CPU.vAN = adcValue.vAN;
+    ClaToCPU.ADC_CPU.iLB = adcValue.iLB;
+    ClaToCPU.ADC_CPU.vBN = adcValue.vBN;
+
+    /* Current Reference */
+    ClaToCPU.CUR_REF_CPU.iLb12 = PI_VDC.Out;
+    ClaToCPU.CUR_REF_CPU.iDC = PI_VDC.Out;
+    ClaToCPU.CUR_REF_CPU.iLx = PI_VCX.Out;
+    ClaToCPU.CUR_REF_CPU.iLA = PR_VAN.Out;
+    ClaToCPU.CUR_REF_CPU.iLB = PR_VBN.Out;
+
+    /* DOB Value */
+    ClaToCPU.DOB_CPU.phaseA = DOB_A.Out;
+    ClaToCPU.DOB_CPU.phaseB = DOB_B.Out;
+
+    /* Measurement Value */
+    ClaToCPU.MEASUARE_CPU.duty1 = 1 - pwm.Duty_DC1;
+    ClaToCPU.MEASUARE_CPU.duty2 = 1 - pwm.Duty_DC2;
+    ClaToCPU.MEASUARE_CPU.duty3 = 1 - pwm.Duty_BC;
+    ClaToCPU.MEASUARE_CPU.duty4 = 1 - pwm.Duty_A;
+    ClaToCPU.MEASUARE_CPU.duty5 = 1 - pwm.Duty_B;
+
+    /* Calculator Sine Value */
+    SineValue = CLAsinPU(CpuToCLA.ThetaValue);
+
+    #if (BUILDLEVEL == LEVEL1)
+
+    pwm.Fsw_DC = CpuToCLA.Fsw_DC;
+    pwm.Duty_DC1 = CpuToCLA.Duty_DC;
+    pwm.Duty_DC2 = CpuToCLA.Duty_DC;
+    pwm.Duty_BC = CpuToCLA.Duty_BC;
+    pwm.Duty_A = 0.5 + 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    pwm.Duty_B = 0.5 - 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    V2L_PWM_MACRO(pwm);
+
+    #elif ( BUILDLEVEL == LEVEL2)
+
+    if (processor_loop == 10)
+    {
+        PI_VCX.Err = adcValue.vC1 - adcValue.vC2;
+        PI_CALC_MACRO(PI_VCX);
+
+        processor_loop = 0;
+    }
+    processor_loop++;
+
+    PI_ILX.Err = PI_VCX.Out - adcValue.iLx;
+    PI_CALC_MACRO(PI_ILX);
+    pwm.Duty_BC = (PI_ILX.Out + 1) * 0.5;
+
+    pwm.Fsw_DC = CpuToCLA.Fsw_DC;
+    pwm.Duty_DC1 = CpuToCLA.Duty_DC;
+    pwm.Duty_DC2 = CpuToCLA.Duty_DC;
+    pwm.Duty_A = 0.5 + 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    pwm.Duty_B = 0.5 - 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    V2L_PWM_MACRO(pwm);
+
+    #elif ( BUILDLEVEL == LEVEL3)
+
+    if (processor_loop == 10)
+    {
+        PI_VCX.Err = adcValue.vC1 - adcValue.vC2;
+        PI_CALC_MACRO(PI_VCX);
+
+        PR_VAN.Err = RAMP_AC.SetPoint * M_SQRT2 * SineValue - adcValue.vAN;
+        DOB_A.In_i = adcValue.iLA;
+        DOB_A.In_v = adcValue.vAN;
+        DOB_CALC_MACRO(DOB_A);
+        if (CpuToCLA.DOB_Enable != 0) PR_VAN.Feedforward = DOB_A.Out;
+        PR_CALC_MACRO(PR_VAN);
+
+        PR_VBN.Err = -RAMP_AC.SetPoint * M_SQRT2 * SineValue - adcValue.vBN;
+        DOB_B.In_i = adcValue.iLB;
+        DOB_B.In_v = adcValue.vBN;
+        DOB_CALC_MACRO(DOB_B);
+        if (CpuToCLA.DOB_Enable != 0) PR_VBN.Feedforward = DOB_B.Out;
+        PR_CALC_MACRO(PR_VBN);
+
+        processor_loop = 0;
+    }
+    processor_loop++;
+
+    PI_ILX.Err = PI_VCX.Out - adcValue.iLx;
+    PI_CALC_MACRO(PI_ILX);
+    pwm.Duty_BC = (PI_ILX.Out + 1) * 0.5;
+
+    PR_ILA.Err = PR_VAN.Out - adcValue.iLA;
+    PR_CALC_MACRO(PR_ILA);
+    pwm.Duty_A = (PR_ILA.Out + 1) * 0.5;
+
+    PR_ILB.Err = PR_VBN.Out - adcValue.iLB;
+    PR_CALC_MACRO(PR_ILB);
+    pwm.Duty_B = (PR_ILB.Out + 1) * 0.5;
+
+    pwm.Fsw_DC = CpuToCLA.Fsw_DC;
+    pwm.Duty_DC1 = CpuToCLA.Duty_DC;
+    pwm.Duty_DC2 = CpuToCLA.Duty_DC;
+//    pwm.Duty_A = 0.5 + 0.00353553391 * 120 * SineValue;
+//    pwm.Duty_B = 0.5 - 0.00353553391 * 120 * SineValue;
+    V2L_PWM_MACRO(pwm);
+
+    #elif ( BUILDLEVEL == LEVEL4)
+
+    PI_VDC.Err = RAMP_DC.SetPoint - adcValue.vDC;
+    PI_CALC_MACRO(PI_VDC);
+    pwm.Duty_DC1 = 1 - (PI_VDC.Out + 1) * 0.5;
+    pwm.Duty_DC2 = pwm.Duty_DC1;
+    pwm.Duty_BC = CpuToCLA.Duty_BC;
+    pwm.Duty_A = 0.5 + 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    pwm.Duty_B = 0.5 - 0.00353553391 * CpuToCLA.VAC_Ref * SineValue;
+    pwm.Fsw_DC = CpuToCLA.Fsw_DC;
+    V2L_PWM_MACRO(pwm);
+
+    #elif ( BUILDLEVEL == LEVEL5)
+
+    PI_VDC.Err = RAMP_DC.SetPoint - adcValue.vDC;
+    PI_CALC_MACRO(PI_VDC);
+    pwm.Duty_DC1 = 1 - (PI_VDC.Out + 1) * 0.5;
+    pwm.Duty_DC2 = pwm.Duty_DC1;
+
+    if (processor_loop == 10)
+    {
+        PI_VCX.Err = adcValue.vC1 - adcValue.vC2;
+        PI_CALC_MACRO(PI_VCX);
+
+        PR_VAN.Err = RAMP_AC.SetPoint * M_SQRT2 * SineValue - adcValue.vAN;
+        DOB_A.In_i = adcValue.iLA;
+        DOB_A.In_v = adcValue.vAN;
+        DOB_CALC_MACRO(DOB_A);
+        if (CpuToCLA.DOB_Enable != 0) PR_VAN.Feedforward = DOB_A.Out;
+        PR_CALC_MACRO(PR_VAN);
+
+        PR_VBN.Err = -RAMP_AC.SetPoint * M_SQRT2 * SineValue - adcValue.vBN;
+        DOB_B.In_i = adcValue.iLB;
+        DOB_B.In_v = adcValue.vBN;
+        DOB_CALC_MACRO(DOB_B);
+        if (CpuToCLA.DOB_Enable != 0) PR_VBN.Feedforward = DOB_B.Out;
+        PR_CALC_MACRO(PR_VBN);
+
+        processor_loop = 0;
+    }
+    processor_loop++;
+
+    PI_ILX.Err = PI_VCX.Out - adcValue.iLx;
+    PI_CALC_MACRO(PI_ILX);
+    pwm.Duty_BC = (PI_ILX.Out + 1) * 0.5;
+
+    PR_ILA.Err = PR_VAN.Out - adcValue.iLA;
+    PR_CALC_MACRO(PR_ILA);
+    pwm.Duty_A = (PR_ILA.Out + 1) * 0.5;
+
+    PR_ILB.Err = PR_VBN.Out - adcValue.iLB;
+    PR_CALC_MACRO(PR_ILB);
+    pwm.Duty_B = (PR_ILB.Out + 1) * 0.5;
+
+    pwm.Fsw_DC = CpuToCLA.Fsw_DC;
+
+    V2L_PWM_MACRO(pwm);
+
+    #endif
+}
+
+__interrupt void Cla1Task2 (void) {}
+__interrupt void Cla1Task3 (void) {}
+__interrupt void Cla1Task4 (void) {}
+__interrupt void Cla1Task5 (void) {}
+__interrupt void Cla1Task6 (void) {}
+__interrupt void Cla1Task7 (void) {}
+
+__interrupt void Cla1Task8 (void)
+{
+
+    // Initialize transformation object
+
+    // Start-up Variable
+
+    // Other variable initialization
+
+    processor_loop = 0;
+
+    adcOffset.iLb1 = ILB1_OFFSET;
+    adcOffset.iLb2 = ILB2_OFFSET;
+    adcOffset.iDC = IDC_OFFSET;
+    adcOffset.vDC = VDC_OFFSET;
+    adcOffset.iLx = ILX_OFFSET;
+    adcOffset.vC1 = VC1_OFFSET;
+    adcOffset.vC2 = VC2_OFFSET;
+    adcOffset.iLA = ILA_OFFSET;
+    adcOffset.vAN = VAN_OFFSET;
+    adcOffset.iLB = ILB_OFFSET;
+    adcOffset.vBN = VBN_OFFSET;
+
+    adcGain.iLb1 = ILB1_GAIN;
+    adcGain.iLb2 = ILB2_GAIN;
+    adcGain.iDC = IDC_GAIN;
+    adcGain.vDC = VDC_GAIN;
+    adcGain.iLx = ILX_GAIN;
+    adcGain.vC1 = VC1_GAIN;
+    adcGain.vC2 = VC2_GAIN;
+    adcGain.iLA = ILA_GAIN;
+    adcGain.vAN = VAN_GAIN;
+    adcGain.iLB = ILB_GAIN;
+    adcGain.vBN = VBN_GAIN;
+
+    RAMP_INIT_MACRO(RAMP_DC);
+    RAMP_DC.k = RAMP_COEFFICIENT_DC;
+    RAMP_DC.StepMax = RAMP_MAX_DC;
+    RAMP_DC.StepMin = RAMP_MIN_DC;
+    RAMP_INIT_MACRO(RAMP_AC);
+    RAMP_AC.k = RAMP_COEFFICIENT_AC;
+    RAMP_AC.StepMax = RAMP_MAX_AC;
+    RAMP_AC.StepMin = RAMP_MIN_AC;
+
+    LPF_INIT_MACRO(LPF_ILB1,LPF_FC_ILB1,LPF_TS);
+    LPF_INIT_MACRO(LPF_ILB2,LPF_FC_ILB2,LPF_TS);
+    LPF_INIT_MACRO(LPF_IDC,LPF_FC_IDC,LPF_TS);
+    LPF_INIT_MACRO(LPF_VDC,LPF_FC_VDC,LPF_TS);
+    LPF_INIT_MACRO(LPF_ILX,LPF_FC_ILX,LPF_TS);
+    LPF_INIT_MACRO(LPF_VC1,LPF_FC_VC1,LPF_TS);
+    LPF_INIT_MACRO(LPF_VC2,LPF_FC_VC2,LPF_TS);
+    LPF_INIT_MACRO(LPF_ILA,LPF_FC_ILA,LPF_TS);
+    LPF_INIT_MACRO(LPF_VAN,LPF_FC_VAN,LPF_TS);
+    LPF_INIT_MACRO(LPF_ILB,LPF_FC_ILB,LPF_TS);
+    LPF_INIT_MACRO(LPF_VBN,LPF_FC_VBN,LPF_TS);
+
+    PI_INIT_MACRO(PI_ILB1);
+    PI_ILB1.Kc = 0;
+
+    PI_INIT_MACRO(PI_ILB2);
+    PI_ILB2.Kc = 0;
+
+    PI_INIT_MACRO(PI_IDC);
+    PI_IDC.Kc = 0;
+
+    PI_INIT_MACRO(PI_VDC);
+    PI_VDC.Kp = PI_KP_VDC;
+    PI_VDC.Ki = PI_KI_VDC;
+    PI_VDC.Kc = PI_KC_VDC;
+    PI_VDC.OutMax = PI_VDC_MAX;
+    PI_VDC.OutMin = PI_VDC_MIN;
+
+    PI_INIT_MACRO(PI_ILX);
+    PI_ILX.Kp = PI_KP_ILX;
+    PI_ILX.Ki = PI_KI_ILX;
+    PI_ILX.Kc = PI_KC_ILX;
+    PI_ILX.OutMax = PI_ILX_MAX;
+    PI_ILX.OutMin = PI_ILX_MIN;
+
+    PI_INIT_MACRO(PI_VCX);
+    PI_VCX.Kp = PI_KP_VCX;
+    PI_VCX.Ki = PI_KI_VCX;
+    PI_VCX.Kc = PI_KC_VCX;
+    PI_VCX.OutMax = PI_VCX_MAX;
+    PI_VCX.OutMin = PI_VCX_MIN;
+
+    PR_INIT_MACRO(PR_ILA,NUMBER_SAMPLING_LEAD,HARMONIC_ORDER,FUND_FREQ,PR_TSI);
+    PR_ILA.Kp = PR_KP_ILA;
+    PR_ILA.Kr = PR_KR_ILA;
+    PR_ILA.Kc = PR_KC_ILA;
+    PR_ILA.OutMax = PR_ILA_MAX;
+    PR_ILA.OutMin = PR_ILA_MIN;
+
+    PR_INIT_MACRO(PR_VAN,NUMBER_SAMPLING_LEAD,HARMONIC_ORDER,FUND_FREQ,PR_TSV);
+    PR_VAN.Kp = PR_KP_VAN;
+    PR_VAN.Kr = PR_KR_VAN;
+    PR_VAN.Kc = PR_KC_VAN;
+    PR_VAN.OutMax = PR_VAN_MAX;
+    PR_VAN.OutMin = PR_VAN_MIN;
+
+    PR_INIT_MACRO(PR_ILB,NUMBER_SAMPLING_LEAD,HARMONIC_ORDER,FUND_FREQ,PR_TSI);
+    PR_ILB.Kp = PR_KP_ILB;
+    PR_ILB.Kr = PR_KR_ILB;
+    PR_ILB.Kc = PR_KC_ILB;
+    PR_ILB.OutMax = PR_ILB_MAX;
+    PR_ILB.OutMin = PR_ILB_MIN;
+
+    PR_INIT_MACRO(PR_VBN,NUMBER_SAMPLING_LEAD,HARMONIC_ORDER,FUND_FREQ,PR_TSV);
+    PR_VBN.Kp = PR_KP_VBN;
+    PR_VBN.Kr = PR_KR_VBN;
+    PR_VBN.Kc = PR_KC_VBN;
+    PR_VBN.OutMax = PR_VBN_MAX;
+    PR_VBN.OutMin = PR_VBN_MIN;
+
+    DOB_INIT_MACRO(DOB_A,DOB_FC,FILT_CAP,DOB_TS);
+    DOB_INIT_MACRO(DOB_B,DOB_FC,FILT_CAP,DOB_TS);
+}
